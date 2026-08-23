@@ -18,6 +18,10 @@ defmodule ScxmlEngine.RuntimeState do
           id: state_id,
           type: state_type,
           initial: state_id | nil,
+          # Direct child state ids in document order (states -> parallels ->
+          # finals). Used to resolve the spec's default-initial fallback (first
+          # child) when `initial` is absent on a compound state.
+          child_order: [state_id],
           on_entry: [map()],
           on_exit: [map()],
           transitions: [ScxmlEngine.RuntimeTransition.t()],
@@ -32,6 +36,7 @@ defmodule ScxmlEngine.RuntimeState do
     :initial,
     :history_type,
     :history_targets,
+    child_order: [],
     on_entry: [],
     on_exit: [],
     transitions: []

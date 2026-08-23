@@ -126,4 +126,28 @@ defmodule ScxmlEngine.EngineTest do
       assert ScxmlEngine.active_states(pid) == []
     end
   end
+
+  describe "compound state default-initial fallback (W3C §3.3.2)" do
+    test "enters the first child when a compound state omits initial" do
+      json = Fixtures.load_json("compound_no_initial")
+      unique = :erlang.unique_integer([:positive])
+      {:ok, pid} = ScxmlEngine.run(json, instance_id: "cni_#{unique}")
+
+      active = fn -> pid |> ScxmlEngine.active_configuration() |> MapSet.to_list() |> Enum.sort() end
+
+      # Starts at the document initial state.
+      assert active.() == ["idle"]
+
+      # Transition into the compound `running`; without an explicit `initial`,
+      # the engine must descend into its first child `processing`.
+      ScxmlEngine.send_event(pid, "start")
+      assert active.() == ["processing", "running"]
+
+      # `done` is defined on the now-active `processing` child and drives the
+      # machine to the top-level `finished` final state.
+      ScxmlEngine.send_event(pid, "done")
+      assert active.() == ["finished"]
+      assert ScxmlEngine.execution_status(pid) == :completed
+    end
+  end
 end

@@ -157,6 +157,24 @@ defmodule ScxmlEngine.Document do
         end
       )
 
+    # Direct child ids in document order (states -> parallels -> finals).
+    # History pseudo-states are excluded because they are not valid default
+    # initial targets for the spec's first-child fallback. Missing ids (from
+    # degenerate nodes) are dropped defensively.
+    child_order =
+      Enum.flat_map(children, fn {child_node, hint} ->
+        if hint == :history do
+          []
+        else
+          case child_node["id"] do
+            id when is_binary(id) -> [id]
+            _ -> []
+          end
+        end
+      end)
+
+    state = %{state | child_order: child_order}
+
     {child_states, child_parents} = build_child_nodes(children, id)
 
     parent_map =

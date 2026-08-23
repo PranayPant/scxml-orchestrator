@@ -60,6 +60,34 @@ defmodule ScxmlEngine.DocumentTest do
       hist = graph.states["hist"]
       assert %RuntimeState{type: :history, history_type: :shallow} = hist
     end
+
+    test "captures child_order in document order excluding history nodes" do
+      doc = %{
+        "scxml" => %{
+          "id" => "ordered",
+          "initial" => "c",
+          "states" => [
+            %{
+              "id" => "c",
+              "metadata" => [],
+              "states" => [
+                %{"id" => "z", "metadata" => []},
+                %{"id" => "a", "metadata" => []},
+                %{"id" => "m", "metadata" => []}
+              ],
+              "history" => [%{"id" => "h", "metadata" => []}]
+            }
+          ],
+          "parallels" => [],
+          "finals" => []
+        }
+      }
+
+      child_order = doc |> Document.from_map() |> Map.get(:states) |> Map.fetch!("c") |> Map.get(:child_order)
+
+      # Document order preserved (not alphabetical), history pseudo-state excluded.
+      assert child_order == ["z", "a", "m"]
+    end
   end
 
   describe "load/1" do

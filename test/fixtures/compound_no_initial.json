@@ -1,0 +1,58 @@
+{
+  "scxml": {
+    "id": "compound_no_initial",
+    "initial": "idle",
+    "version": "1.0",
+    "datamodelChildren": [],
+    "states": [
+      {
+        "id": "idle",
+        "type": "atomic",
+        "transitions": [
+          {
+            "id": "idle_start",
+            "event": "start",
+            "target": "running",
+            "executable": []
+          }
+        ],
+        "metadata": []
+      },
+      {
+        "id": "running",
+        "type": "compound",
+        "transitions": [
+          {
+            "id": "running_cancel",
+            "event": "cancel",
+            "target": "idle",
+            "executable": []
+          }
+        ],
+        "states": [
+          {
+            "id": "processing",
+            "type": "atomic",
+            "transitions": [
+              {
+                "id": "processing_done",
+                "event": "done",
+                "target": "finished",
+                "executable": []
+              }
+            ],
+            "metadata": []
+          }
+        ],
+        "metadata": []
+      }
+    ],
+    "parallels": [],
+    "finals": [
+      {
+        "id": "finished",
+        "metadata": []
+      }
+    ]
+  }
+}

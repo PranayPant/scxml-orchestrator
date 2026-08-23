@@ -537,8 +537,16 @@ defmodule ScxmlEngine.Instance do
       state
     else
       case Map.get(graph.states, id) do
-        %{type: :compound, initial: child} when is_binary(child) ->
-          enter_if_default(state, graph, child, remaining)
+        %{type: :compound} = compound ->
+          case default_initial_child(compound) do
+            nil ->
+              # No explicit `initial` and no children to fall back to: the
+              # compound state activates on its own with no default child.
+              state
+
+            child ->
+              enter_if_default(state, graph, child, remaining)
+          end
 
         %{type: :parallel} = p ->
           Enum.reduce(direct_children(p.id, graph), state, fn child, acc ->
@@ -655,8 +663,10 @@ defmodule ScxmlEngine.Instance do
               [id | expand_initial(default, graph)]
 
             :compound ->
-              child = state.initial
-              if child, do: [id | expand_initial([child], graph)], else: [id]
+              case default_initial_child(state) do
+                nil -> [id]
+                child -> [id | expand_initial([child], graph)]
+              end
 
             :parallel ->
               children = direct_children(state.id, graph)
@@ -699,11 +709,17 @@ defmodule ScxmlEngine.Instance do
   # initial children (used when entering a specific child from a history).
   defp execute_entry_chain(state, graph, id) do
     case Map.fetch!(graph.states, id) do
-      %{type: :compound, initial: child} when not is_nil(child) ->
-        state
-        |> activate(graph, child)
-        |> execute_action_list(graph.states[child].on_entry)
-        |> execute_entry_chain(graph, child)
+      %{type: :compound} = compound ->
+        case default_initial_child(compound) do
+          nil ->
+            state
+
+          child ->
+            state
+            |> activate(graph, child)
+            |> execute_action_list(graph.states[child].on_entry)
+            |> execute_entry_chain(graph, child)
+        end
 
       %{type: :parallel} = p ->
         children = direct_children(p.id, graph)
@@ -719,6 +735,20 @@ defmodule ScxmlEngine.Instance do
         state
     end
   end
+
+  # Resolve the child a compound state should descend into: its explicit
+  # `initial` if present, otherwise (per W3C SCXML §3.3.2) the first child in
+  # document order captured at compile time in `child_order`. Returns nil when
+  # the state has no explicit initial and no children (or for graphs built
+  # without `child_order`, e.g. manually-constructed ones), preserving the
+  # prior "enter and stop" behavior for those cases.
+  defp default_initial_child(%{initial: initial}) when is_binary(initial) do
+    initial
+  end
+
+  defp default_initial_child(%{child_order: [child | _]}), do: child
+
+  defp default_initial_child(_state), do: nil
 
   defp direct_children(parent_id, graph) do
     graph.states

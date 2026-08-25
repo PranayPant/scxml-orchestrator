@@ -44,6 +44,19 @@ defmodule ScxmlEngine.Registry do
   end
 
   @doc """
+  Unregister the calling process's entry for `instance_id`.
+
+  Must be called by the owning process (i.e. from inside the instance's
+  `terminate/2`), matching `register/2`'s calling-process semantics. A no-op
+  if the calling process has no such registration.
+  """
+  @spec unregister(String.t()) :: :ok
+  def unregister(instance_id) do
+    Registry.unregister(@registry_name, instance_id)
+    :ok
+  end
+
+  @doc """
   Look up the pid registered under `instance_id`. Returns `{:ok, pid}` or
   `:error`.
   """

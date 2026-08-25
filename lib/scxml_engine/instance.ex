@@ -31,6 +31,7 @@ defmodule ScxmlEngine.Instance do
   alias ScxmlEngine.Expression
   alias ScxmlEngine.Instance
   alias ScxmlEngine.Registry
+  alias ScxmlEngine.RuntimeState
 
   require Logger
 
@@ -42,12 +43,17 @@ defmodule ScxmlEngine.Instance do
 
   defstruct [
     :graph_id,
+    :instance_id,
     active_configuration: MapSet.new(),
     datamodel: %{},
     internal_queue: :queue.new(),
     # Maps a compound/parallel region's parent id to its last-active direct
     # child ids — used to restore `history` pseudo-states on re-entry.
-    history: %{}
+    history: %{},
+    # Tracks whether an external event has been delivered. An instance that
+    # has started but never processed an external event is reported as
+    # `:idle`; once it handles its first external event it becomes `:running`.
+    processed_external_event: false
   ]
 
   @doc """
@@ -107,6 +113,37 @@ defmodule ScxmlEngine.Instance do
     pid |> active_configuration() |> MapSet.size() == 0
   end
 
+  @doc """
+  Query the instance execution status.
+
+  Returns one of:
+    * `:idle`      — the instance has been started but never processed an event.
+    * `:running`   — the instance has an active configuration (mid-lifecycle).
+    * `:completed` — the instance has settled (no active states / final reached).
+    * `:error`     — the instance process is no longer alive.
+
+  `:idle` and `:running` both indicate a non-terminal instance; `:idle` is
+  reserved for an instance that has not yet handled its first external event.
+  """
+  @spec execution_status(GenServer.server()) :: :idle | :running | :completed | :error
+  def execution_status(pid) do
+    GenServer.call(pid, :execution_status)
+  end
+
+  @doc """
+  Query the active states as a list of enriched maps for the current
+  active configuration. Each map carries the runtime state's `id`, a per-state
+  `status` (an active state is by definition `:running`), and its `type`,
+  derived from the instance's compiled graph. This matches the transport's
+  `StateInfo` OpenAPI contract:
+
+      [%{id: "red", status: :running, type: :atomic}, ...]
+  """
+  @spec active_states(GenServer.server()) :: [map()]
+  def active_states(pid) do
+    GenServer.call(pid, :active_states)
+  end
+
   @impl true
   def init(opts) do
     graph_id = Keyword.fetch!(opts, :graph_id)
@@ -126,10 +163,12 @@ defmodule ScxmlEngine.Instance do
 
       state = %Instance{
         graph_id: graph_id,
+        instance_id: instance_id,
         active_configuration: MapSet.new(),
         datamodel: Map.put(initial_datamodel, "_event", nil),
         internal_queue: :queue.new(),
-        history: %{}
+        history: %{},
+        processed_external_event: false
       }
 
       # Enter the initial states top-down, running their on_entry actions.
@@ -141,6 +180,8 @@ defmodule ScxmlEngine.Instance do
 
   @impl true
   def handle_call({:external_event, event}, _from, state) do
+    state = %{state | processed_external_event: true}
+
     state =
       run_macrostep(%{
         state
@@ -162,6 +203,59 @@ defmodule ScxmlEngine.Instance do
   @impl true
   def handle_call(:datamodel, _from, state) do
     {:reply, state.datamodel, state}
+  end
+
+  @impl true
+  def handle_call(:execution_status, _from, state) do
+    {:reply, execution_status_from_state(state), state}
+  end
+
+  @impl true
+  def handle_call(:active_states, _from, state) do
+    {:reply, active_states_from_state(state), state}
+  end
+
+  @impl true
+  def terminate(_reason, %Instance{instance_id: instance_id}) do
+    # Synchronously deregister on shutdown so the transport's
+    # `remove_instance/1` reflects removal immediately (before this returns to
+    # the caller), rather than waiting for the registry's asynchronous DOWN
+    # cleanup.
+    if is_binary(instance_id), do: Registry.unregister(instance_id)
+    :ok
+  end
+
+  # Derive the execution status from instance state.
+  #
+  #   * empty active config                 -> :completed (settled / final reached)
+  #   * non-empty config, no external event -> :idle (started but never stepped)
+  #   * non-empty config, has external event-> :running
+  #
+  # `:error` is reserved for callers that detect a crashed instance via process
+  # liveness.
+  defp execution_status_from_state(%Instance{} = state) do
+    cond do
+      MapSet.size(state.active_configuration) == 0 -> :completed
+      state.processed_external_event -> :running
+      true -> :idle
+    end
+  end
+
+  # Build a list of enriched state maps for the active configuration by
+  # joining each active state id against the instance's compiled graph. Each
+  # active state is reported as `:running` (it is in the active configuration).
+  defp active_states_from_state(%Instance{} = state) do
+    graph = Compiler.fetch(state.graph_id)
+
+    Enum.map(state.active_configuration, fn sid ->
+      %RuntimeState{id: id, type: type} = Map.fetch!(graph.states, sid)
+
+      %{
+        id: id,
+        status: :running,
+        type: type
+      }
+    end)
   end
 
   @doc false

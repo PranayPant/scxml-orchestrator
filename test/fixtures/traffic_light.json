@@ -1,59 +1,119 @@
 {
   "scxml": {
-    "id": "traffic_light",
-    "initial": "red",
+    "name": "traffic_light",
+    "xmlns": "http://www.w3.org/2005/07/scxml",
     "version": "1.0",
+    "datamodel": "ecmascript",
+    "initial": "red",
     "states": [
       {
         "id": "red",
-        "type": "atomic",
-        "onentry": [
-          { "kind": "assign", "location": "data.color", "expr": "\"red\"" }
-        ],
         "transitions": [
           {
-            "id": "red_to_green",
             "event": "next",
             "target": "green",
-            "executable": [{ "kind": "raise", "event": "tick" }]
+            "executable": [
+              {
+                "kind": "raise",
+                "event": "tick"
+              }
+            ],
+            "metadata": [
+              {
+                "tag": "transitionId",
+                "attributes": {},
+                "text": "red:green"
+              }
+            ],
+            "id": "red:green"
           }
         ],
-        "metadata": []
+        "states": [],
+        "parallels": [],
+        "finals": [],
+        "history": [],
+        "invoke": [],
+        "metadata": [],
+        "onentry": [
+          {
+            "kind": "assign",
+            "location": "data.color",
+            "expr": "'red'"
+          }
+        ]
       },
       {
         "id": "green",
-        "type": "atomic",
-        "onentry": [
-          { "kind": "assign", "location": "data.color", "expr": "\"green\"" }
-        ],
         "transitions": [
           {
-            "id": "green_to_yellow",
             "event": "next",
             "target": "yellow",
-            "executable": []
+            "executable": [],
+            "metadata": [
+              {
+                "tag": "transitionId",
+                "attributes": {},
+                "text": "green:yellow"
+              }
+            ],
+            "id": "green:yellow"
           }
         ],
-        "metadata": []
+        "states": [],
+        "parallels": [],
+        "finals": [],
+        "history": [],
+        "invoke": [],
+        "metadata": [],
+        "onentry": [
+          {
+            "kind": "assign",
+            "location": "data.color",
+            "expr": "'green'"
+          }
+        ]
       },
       {
         "id": "yellow",
-        "type": "atomic",
-        "onentry": [
-          { "kind": "assign", "location": "data.color", "expr": "\"yellow\"" }
-        ],
         "transitions": [
           {
-            "id": "yellow_to_red",
             "event": "next",
             "target": "red",
-            "executable": []
+            "executable": [],
+            "metadata": [
+              {
+                "tag": "transitionId",
+                "attributes": {},
+                "text": "yellow:red"
+              }
+            ],
+            "id": "yellow:red"
           }
         ],
-        "metadata": []
+        "states": [],
+        "parallels": [],
+        "finals": [],
+        "history": [],
+        "invoke": [],
+        "metadata": [],
+        "onentry": [
+          {
+            "kind": "assign",
+            "location": "data.color",
+            "expr": "'yellow'"
+          }
+        ]
       }
     ],
     "parallels": [],
-    "finals": []
+    "finals": [],
+    "scripts": [],
+    "datamodelChildren": [
+      {
+        "id": "color",
+        "expr": "'red'"
+      }
+    ],
+    "metadata": []
   }
 }

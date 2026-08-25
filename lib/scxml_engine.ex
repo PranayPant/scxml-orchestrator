@@ -144,4 +144,43 @@ defmodule ScxmlEngine do
   """
   @spec instances() :: [{String.t(), pid()}]
   def instances, do: Registry.instances()
+
+  @doc """
+  Current execution status of an instance: `:idle | :running | :completed | :error`.
+
+  Consulted by the HTTP transport to build its `Snapshot`. See
+  `ScxmlEngine.Instance.execution_status/1`.
+  """
+  @spec execution_status(pid()) :: :idle | :running | :completed | :error
+  def execution_status(pid), do: Instance.execution_status(pid)
+
+  @doc """
+  Enriched list of the currently-active states of an instance. Each element is
+  a map carrying the runtime state's `id`, `type`, and compiled `transitions`.
+  See `ScxmlEngine.Instance.active_states/1`.
+  """
+  @spec active_states(pid()) :: [map()]
+  def active_states(pid), do: Instance.active_states(pid)
+
+  @doc """
+  Stop and remove an instance by its registered `instance_id`.
+
+  Stops the instance process (`GenServer.stop/2`) and, because the Registry
+  entry is owned by that process, it is deregistered synchronously on exit.
+  Returns `:ok` when removed, or `:error` when no such instance is registered.
+
+  This is the synchronous counterpart to the transport's
+  `DELETE /instances/:id` endpoint.
+  """
+  @spec remove_instance(String.t()) :: :ok | :error
+  def remove_instance(instance_id) do
+    case Registry.lookup(instance_id) do
+      {:ok, pid} ->
+        GenServer.stop(pid, :normal)
+        :ok
+
+      :error ->
+        :error
+    end
+  end
 end
